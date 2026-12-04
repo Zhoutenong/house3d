@@ -290,7 +290,9 @@ export class Editor {
           rig.g.target.x += k.g0.x - gNow.x;
           rig.g.target.z += k.g0.z - gNow.z;
           rig.jump();
-          k.g0 = gNow;
+          // 锚点必须用移动后的相机重取：若沿用移动前算的 gNow，
+          // 更新序列变为 Δn = −δn − Δn−1，产生不衰减的隔帧振荡（地图抖动）
+          k.g0 = this.engine.groundPoint(cx, cy) || gNow;
         }
         break;
       }
@@ -390,10 +392,11 @@ export class Editor {
       if (gNow) {
         rig.g.target.x += p.g0.x - gNow.x;
         rig.g.target.z += p.g0.z - gNow.z;
-        p.g0 = gNow;
       }
     }
     rig.jump();
+    // 同单指 pan：锚点用移动后的相机重取，避免隔帧振荡
+    if (p.g0) p.g0 = this.engine.groundPoint(mid.x, mid.y) || p.g0;
   }
 
   _wheel(e) {
