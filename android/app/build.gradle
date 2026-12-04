@@ -2,6 +2,10 @@ plugins {
     id 'com.android.application'
 }
 
+// 版本号单一来源：仓库根目录 package.json（与 Web 保持一致，升版规则见 AGENTS.md）
+def pkgVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version as String
+def (vMaj, vMin, vPat) = pkgVersion.tokenize('.').collect { it.toInteger() }
+
 def ksPath = project.findProperty('house3d.storeFile') ?: 'keystore/house3d.jks'
 def ksFile = rootProject.file(ksPath)
 
@@ -22,8 +26,8 @@ android {
         applicationId "com.thoughts.house3d"
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName "1.0.0"
+        versionCode vMaj * 10000 + vMin * 100 + vPat
+        versionName pkgVersion
     }
 
     signingConfigs {

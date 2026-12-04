@@ -5,6 +5,7 @@ import { Thumbs } from './engine/thumbs.js';
 import { Editor } from './editor/editor.js';
 import { UI } from './ui/ui.js';
 import * as Log from './lib/logger.js';
+import { APP_VERSION } from './lib/version.js';
 
 function download(url, name) {
   const a = document.createElement('a');
@@ -109,6 +110,7 @@ class App {
       },
     };
     Log.event('boot', {
+      v: APP_VERSION,
       ua: navigator.userAgent.slice(0, 120),
       dpr: window.devicePixelRatio,
       screen: `${window.screen.width}x${window.screen.height}`,

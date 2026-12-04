@@ -2,6 +2,7 @@
 import { CATEGORIES, itemsOfCat, itemById } from '../furniture.js';
 import { FLOORS, WALL_PAINTS } from '../lib/materials.js';
 import { DOOR_STYLES, WINDOW_STYLES } from '../editor/editor.js';
+import { APP_VERSION } from '../lib/version.js';
 
 const I = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
 const ICONS = {
@@ -657,7 +658,7 @@ export class UI {
       <button class="menu-item" data-act="import">${ICONS.upload}<span>导入户型</span></button>
       <button class="menu-item" data-act="exportlog">${ICONS.info}<span>导出运行日志</span></button>
       <button class="menu-item danger" data-act="reset">${ICONS.reset}<span>恢复默认户型</span></button>
-      <div class="menu-foot">筑家3D 1.0 · three.js r180</div>`;
+      <div class="menu-foot">筑家3D v${APP_VERSION} · three.js r180</div>`;
   }
 
   // ———————————————————————————— 房间标签 ————————————————————————————

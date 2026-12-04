@@ -10,6 +10,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB = path.join(ROOT, 'web');
 const DIST = path.join(WEB, 'dist');
 
+// 版本号单一来源：package.json（大修改升 major，小修改升 minor，详见 AGENTS.md）
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(path.join(DIST, 'css'), { recursive: true });
 
@@ -23,6 +26,7 @@ const result = await esbuild.build({
   legalComments: 'eof',
   logLevel: 'warning',
   metafile: true,
+  define: { __APP_VERSION__: JSON.stringify(VERSION) },
 });
 
 const hash = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 8);
@@ -55,5 +59,5 @@ if (fs.existsSync(assets)) fs.cpSync(assets, path.join(DIST, 'assets'), { recurs
 
 const size = fs.statSync(path.join(DIST, appJs)).size;
 const inputs = Object.keys(result.metafile.inputs).length;
-console.log(`web/dist 就绪：${appJs} ${(size / 1024).toFixed(0)} KB + ${cssFile}（合并 ${inputs} 个模块）`);
+console.log(`web/dist 就绪：${appJs} ${(size / 1024).toFixed(0)} KB + ${cssFile}（合并 ${inputs} 个模块）@ v${VERSION}`);
 
