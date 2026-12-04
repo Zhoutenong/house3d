@@ -1,0 +1,25 @@
+# 依赖与产物
+node_modules/
+web/dist/
+out/
+
+# Android 构建产物与机器相关配置
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/captures/
+# 签名文件不入库：首次构建脚本会自动生成演示签名（见 docs/ANDROID.md）
+android/keystore/
+
+# 分析用临时图片
+tools/plan_grid.png
+tools/zoom_*.png
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/

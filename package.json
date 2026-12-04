@@ -1,0 +1,18 @@
+{
+  "name": "house3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "筑家3D —— 模拟人生4风格的户型 3D 建模与装修（three.js + Android WebView）",
+  "scripts": {
+    "build": "node tools/build_web.mjs",
+    "shot": "node tools/shot.mjs"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "puppeteer-core": "^24.0.0"
+  }
+}

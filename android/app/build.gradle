@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+}
+
+def ksPath = project.findProperty('house3d.storeFile') ?: 'keystore/house3d.jks'
+def ksFile = rootProject.file(ksPath)
+
+// release 任务执行前必须存在 keystore，避免悄悄退回 debug 签名
+gradle.taskGraph.whenReady { graph ->
+    if (graph.allTasks.any { it.name.toLowerCase().contains('release') } && !ksFile.exists()) {
+        throw new GradleException(
+                "缺少 release keystore: ${ksFile.absolutePath}\n" +
+                "请运行 tools/build_apk.ps1（会自动生成），或手动执行 keytool -genkeypair。")
+    }
+}
+
+android {
+    namespace 'com.thoughts.house3d'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.thoughts.house3d"
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    signingConfigs {
+        release {
+            if (ksFile.exists()) {
+                storeFile ksFile
+                storePassword project.findProperty('house3d.storePassword')
+                keyAlias project.findProperty('house3d.keyAlias')
+                keyPassword project.findProperty('house3d.keyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            // 使用 AGP 默认 debug 签名
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
+}

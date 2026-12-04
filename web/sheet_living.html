@@ -1,0 +1,320 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="data:," />
+    <title>家具自检 · 客厅 + 卧室</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #dfe7ef; overflow: hidden; font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif; }
+      canvas { display: block; width: 100vw; height: 100vh; }
+      #cached { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 5; }
+      .lbl { position: absolute; z-index: 6; transform: translate(-50%, 0); font-size: 12px; line-height: 1.25; color: #55616d; white-space: nowrap; text-align: center; pointer-events: none; text-shadow: 0 0 3px #dfe7ef, 0 0 3px #dfe7ef, 0 0 3px #dfe7ef; }
+      .lbl b { display: block; font-size: 13px; font-weight: 600; color: #2f3a45; }
+      .lbl i { font-style: normal; color: #a0563a; }
+    </style>
+  </head>
+  <body>
+    <script>
+      // 视图缓存：shot.mjs 在 eval 里改 __VIEW 后会立刻 location.reload()，300ms 后截图；
+      // 而重新加载后"重建 + 渲染"要 1.5~2.5s（软件渲染）。所以切换视图时把画面连同标注
+      // 存成图片，并把视图名记进 sessionStorage（reload 后 window.__VIEW 不一定保留）；
+      // 新文档第一时间显示这张图，真实渲染完成后再撤掉（见 main() 末尾）。
+      (function () {
+        try {
+          var s = JSON.parse(sessionStorage.getItem('sheet_living_view') || 'null');
+          if (s && Date.now() - s.t < 30000) {
+            var img = new Image();
+            img.id = 'cached';
+            img.src = s.img;
+            document.body.appendChild(img);
+          }
+          var n = JSON.parse(sessionStorage.getItem('sheet_living_view_name') || 'null');
+          if (n && Date.now() - n.t < 30000) window.__VIEW_NAME = n.v;
+        } catch (e) {}
+      })();
+    </script>
+    <script type="importmap">
+      { "imports": { "three": "/node_modules/three/build/three.module.js", "three/examples/jsm/": "/node_modules/three/examples/jsm/" } }
+    </script>
+    <script type="module">
+      // 自检页面：把 ITEMS 全部摆在一块浅色哑光地面上，标注 名称 宽×深×高。
+      // 视图（window.__VIEW，或 URL 参数 ?view=）：
+      //   'persp'（默认，娃娃屋视角）| 'top'（正上方俯视，检查占地）| 'item:<id>'（单件特写）
+      // 只显示部分家具：window.__ONLY = 'id1,id2'（或 ?only=id1,id2），自动紧凑排布。
+      // 全部构建并渲染完成后 window.__READY = true；统计与越界检查在 window.__STATS。
+      import * as THREE from './js/lib/three.js';
+      import { RoomEnvironment } from './js/lib/three.js';
+      import { M } from './js/lib/materials.js';
+      import { ITEMS } from './js/furniture_living.js';
+
+      const T0 = performance.now();
+      const mark = (k) => console.log('[t] ' + k + ' @' + Math.round(performance.now() - T0) + 'ms');
+      const Q = new URLSearchParams(location.search);
+      const onlyStr = Q.get('only') || (window.__ONLY ? String(window.__ONLY) : '');
+      const ONLY = onlyStr ? onlyStr.split(',').filter(Boolean) : null;
+      const FONT = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
+
+      function main() {
+        const r = new THREE.WebGLRenderer({ antialias: true });
+        r.setPixelRatio(window.devicePixelRatio || 1);
+        r.setSize(innerWidth, innerHeight);
+        r.shadowMap.enabled = true;
+        r.shadowMap.type = THREE.PCFSoftShadowMap;
+        r.toneMapping = THREE.ACESFilmicToneMapping;
+        document.body.appendChild(r.domElement);
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#dfe7ef');
+        // 金属 / 镜面 / 玻璃需要环境反射（App 端同样用 RoomEnvironment）
+        const pm = new THREE.PMREMGenerator(r);
+        scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+        scene.environmentIntensity = 0.32;
+        mark('env');
+
+        // ── 灯光（照 _probe.html）──
+        scene.add(new THREE.HemisphereLight('#ffffff', '#8a7f6a', 1.0));
+        const sun = new THREE.DirectionalLight('#fff2dc', 2.6);
+        sun.castShadow = true;
+        sun.shadow.mapSize.set(4096, 4096);
+        sun.shadow.bias = -0.0005;
+        sun.shadow.normalBias = 0.02;
+        scene.add(sun);
+        scene.add(sun.target);
+
+        // ── 布局 ──
+        const byId = new Map(ITEMS.map((it) => [it.id, it]));
+        const placed = [];
+        const row = (ids, z, gap = 0.7) => {
+          const ws = ids.map((id) => byId.get(id).w);
+          const total = ws.reduce((a, b) => a + b, 0) + gap * (ids.length - 1);
+          let x = -total / 2;
+          ids.forEach((id, i) => {
+            placed.push({ it: byId.get(id), x: x + ws[i] / 2, z, rot: 0 });
+            x += ws[i] + gap;
+          });
+          return total;
+        };
+        if (ONLY) {
+          // 紧凑流式排布（每行不超过 4.6m）
+          let cur = [], z = 0, wsum = 0, rowD = 0;
+          const flush = () => { if (cur.length) row(cur, z, 0.55); };
+          for (const it of ITEMS.filter((i) => ONLY.includes(i.id))) {
+            if (wsum + it.w > 4.6 && cur.length) { flush(); cur = []; z += rowD + 1.1; wsum = 0; rowD = 0; }
+            cur.push(it.id); wsum += it.w + 0.55; rowD = Math.max(rowD, it.d);
+          }
+          flush();
+        } else {
+          // 高柜全部放在最后一排，前排的矮家具不会挡住后排的标注
+          const P = (id, x, z, rot = 0) => placed.push({ it: byId.get(id), x, z, rot });
+          P('wardrobe', -3.9, -5.6); P('dresser', -1.6, -5.6); P('shoe-cabinet', 0.2, -5.6); P('bookshelf', 3.15, -5.6);
+          P('sofa-3', -2.4, -3.3); P('armchair', -0.5, -3.3); P('tv-console', 1.1, -3.3);
+          P('bed-double', -3.225, -0.35); P('nightstand', -1.7, -0.35); P('bed-single', -0.175, -0.35); P('bench', 1.825, -0.35);
+          P('coffee-table', -3.8, 2.2); P('side-table', -2.275, 2.2); P('pouf', -1.025, 2.2); P('desk', 0.525, 2.2); P('desk-chair', 1.975, 2.2);
+          P('dining-table', 3.6, 2.2); P('dining-chair', 3.6, 1.45); P('dining-chair', 3.6, 2.95, Math.PI);
+          P('sofa-l', -6.2, -0.35);
+          placed.find((p) => p.it.id === 'dining-table').lx = 4.7;
+          placed.find((p) => p.it.id === 'dining-table').lz = 3.25;
+          placed.find((p) => p.it.id === 'dining-chair').lx = 2.75;
+          placed.find((p) => p.it.id === 'dining-chair').lz = 1.35;
+        }
+
+        // ── 构建 + 统计 + 越界检查 ──
+        const stats = [];
+        const allBox = new THREE.Box3();
+        const tmp = new THREE.Box3();
+        for (const p of placed) {
+          const t0 = performance.now();
+          const g = p.it.build({});
+          const ms = performance.now() - t0;
+          // 本地坐标下的精确包围盒（顶点级），用来核对契约尺寸
+          const bb = new THREE.Box3().setFromObject(g, true);
+          p.g = g;
+          p.bb = bb;
+          g.position.set(p.x, 0, p.z);
+          g.rotation.y = p.rot;
+          scene.add(g);
+          let tris = 0;
+          g.traverse((o) => { if (o.isMesh) tris += o.geometry.attributes.position.count / 3; });
+          const mats = g.userData.materials ? g.userData.materials.length : g.children.length;
+          const { w, d, h } = p.it;
+          const bad = [];
+          const tol = 0.004;
+          if (bb.min.x < -w / 2 - tol) bad.push(`x<${(-w / 2).toFixed(3)} (${bb.min.x.toFixed(3)})`);
+          if (bb.max.x > w / 2 + tol) bad.push(`x>${(w / 2).toFixed(3)} (${bb.max.x.toFixed(3)})`);
+          if (bb.min.z < -d / 2 - tol) bad.push(`z<${(-d / 2).toFixed(3)} (${bb.min.z.toFixed(3)})`);
+          if (bb.max.z > d / 2 + tol) bad.push(`z>${(d / 2).toFixed(3)} (${bb.max.z.toFixed(3)})`);
+          if (bb.min.y < -tol) bad.push(`y<0 (${bb.min.y.toFixed(3)})`);
+          if (Math.abs(bb.max.y - h) > 0.02) bad.push(`top ${bb.max.y.toFixed(3)} ≠ h ${h}`);
+          if (mats > 8) bad.push(`材质 ${mats} > 8`);
+          if (tris > 8000) bad.push(`三角形 ${tris} > 8000`);
+          stats.push({ id: p.it.id, name: p.it.name, w, d, h, mats, tris, ms: +ms.toFixed(1), min: bb.min.toArray().map((v) => +v.toFixed(3)), max: bb.max.toArray().map((v) => +v.toFixed(3)), bad });
+          if (bad.length) console.warn('[bounds] ' + p.it.id + ': ' + bad.join('; '));
+          console.log('[stat] ' + p.it.id.padEnd(14) + ' mats=' + mats + ' tris=' + tris + ' build=' + ms.toFixed(0) + 'ms size=' + [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z].map((v) => v.toFixed(3)).join('x'));
+          allBox.union(tmp.copy(bb).translate(g.position));
+        }
+        window.__STATS = stats;
+        mark('build');
+
+        // ── 地面 ──
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), M.matte('#cfcabe'));
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // ── 占地框（仅俯视）──
+        const footprint = new THREE.Group();
+        scene.add(footprint);
+        {
+          const pos = [];
+          const t = 0.012;
+          for (const p of placed) {
+            const { w, d } = p.it;
+            const x0 = p.x - w / 2, x1 = p.x + w / 2, z0 = p.z - d / 2, z1 = p.z + d / 2;
+            for (const [x, z, ww, dd] of [[x0, z0, w, t], [x0, z1 - t, w, t], [x0, z0, t, d], [x1 - t, z0, t, d]]) {
+              const g = new THREE.BoxGeometry(ww, 0.004, dd).translate(x + ww / 2, 0.003, z + dd / 2);
+              pos.push(...g.toNonIndexed().attributes.position.array);
+            }
+          }
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          footprint.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#d9764f', toneMapped: false })));
+        }
+
+        // ── 视图 ──
+        let VIEW = 'persp';
+        let labels = [];
+        const v3 = new THREE.Vector3();
+        function applyView(name) {
+          VIEW = name || 'persp';
+          const TOP = VIEW === 'top';
+          const FOCUS = VIEW.startsWith('item:') ? VIEW.slice(5) : null;
+          footprint.visible = TOP;
+          for (const p of placed) p.g.visible = !FOCUS || p.it.id === FOCUS;
+          let box = allBox;
+          if (FOCUS) {
+            const p = placed.find((x) => x.it.id === FOCUS);
+            box = tmp.copy(p.bb).translate(p.g.position);
+          }
+          const center = box.getCenter(new THREE.Vector3());
+          const size = box.getSize(new THREE.Vector3());
+          let cam;
+          if (TOP) {
+            const aspect = innerWidth / innerHeight;
+            const half = Math.max(size.z / 2 + 0.9, (size.x / 2 + 0.9) / aspect);
+            cam = new THREE.OrthographicCamera(-half * aspect, half * aspect, half, -half, 0.1, 100);
+            cam.position.set(center.x, 40, center.z);
+            cam.up.set(0, 0, -1);
+            cam.lookAt(center.x, 0, center.z);
+          } else {
+            cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 200);
+            const el = (FOCUS ? 38 : 44) * (Math.PI / 180);
+            const dir = new THREE.Vector3(0, Math.sin(el), Math.cos(el));
+            const corners = [];
+            for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
+            // 二分距离，使所有角点都落在画面内
+            const tgt = center.clone();
+            let lo = 0.5, hi = 120;
+            for (let i = 0; i < 40; i++) {
+              const mid = (lo + hi) / 2;
+              cam.position.copy(tgt).addScaledVector(dir, mid);
+              cam.lookAt(tgt);
+              cam.updateMatrixWorld(true);
+              const ok = corners.every((c) => { const q = c.clone().project(cam); return Math.abs(q.x) < 0.95 && Math.abs(q.y) < 0.9; });
+              if (ok) hi = mid; else lo = mid;
+            }
+            cam.position.copy(tgt).addScaledVector(dir, hi);
+            cam.lookAt(tgt);
+          }
+          cam.updateMatrixWorld(true);
+
+          // 阴影相机覆盖整个场景
+          const ext = Math.max(size.x, size.z) / 2 + 2.5;
+          sun.position.set(center.x + 12, 24, center.z + 9);
+          sun.target.position.set(center.x, 0, center.z);
+          sun.shadow.camera.left = -ext; sun.shadow.camera.right = ext;
+          sun.shadow.camera.top = ext; sun.shadow.camera.bottom = -ext;
+          sun.shadow.camera.near = 1; sun.shadow.camera.far = 80;
+          sun.shadow.camera.updateProjectionMatrix();
+
+          // 标注
+          for (const L of labels) L.el.remove();
+          labels = [];
+          for (const p of placed) {
+            if (FOCUS && p.it.id !== FOCUS) continue;
+            const s = stats.find((x) => x.id === p.it.id);
+            v3.set(p.lx !== undefined ? p.lx : p.x, 0, p.lz !== undefined ? p.lz : p.z + p.it.d / 2 + 0.12).project(cam);
+            const x = (v3.x * 0.5 + 0.5) * innerWidth, y = (-v3.y * 0.5 + 0.5) * innerHeight;
+            const el = document.createElement('div');
+            el.className = 'lbl';
+            el.style.left = x.toFixed(1) + 'px';
+            el.style.top = y.toFixed(1) + 'px';
+            el.innerHTML = `<b>${p.it.name}</b>${p.it.w}×${p.it.d}×${p.it.h}` + (s && s.bad.length ? `<br><i>⚠ ${s.bad.join('; ')}</i>` : '');
+            document.body.appendChild(el);
+            labels.push({ el, x, y, name: p.it.name, dim: `${p.it.w}×${p.it.d}×${p.it.h}`, bad: s && s.bad.length ? '⚠ ' + s.bad.join('; ') : '' });
+          }
+
+          r.render(scene, cam);
+          r.render(scene, cam);
+          mark('view:' + VIEW);
+        }
+
+        // 把当前画面（含标注）存成图片，供 reload 后的新文档立即显示
+        function cacheView() {
+          try {
+            const k = r.getPixelRatio();
+            const c = document.createElement('canvas');
+            c.width = r.domElement.width;
+            c.height = r.domElement.height;
+            const g = c.getContext('2d');
+            g.drawImage(r.domElement, 0, 0);
+            g.textAlign = 'center';
+            g.textBaseline = 'top';
+            g.lineJoin = 'round';
+            for (const L of labels) {
+              const x = L.x * k, y = L.y * k;
+              let yy = y;
+              for (const [txt, font, col] of [[L.name, `600 ${13 * k}px ${FONT}`, '#2f3a45'], [L.dim, `${12 * k}px ${FONT}`, '#55616d'], ...(L.bad ? [[L.bad, `${12 * k}px ${FONT}`, '#a0563a']] : [])]) {
+                g.font = font;
+                g.lineWidth = 3 * k;
+                g.strokeStyle = '#dfe7ef';
+                g.strokeText(txt, x, yy);
+                g.fillStyle = col;
+                g.fillText(txt, x, yy);
+                yy += 16 * k;
+              }
+            }
+            sessionStorage.setItem('sheet_living_view', JSON.stringify({ view: VIEW, t: Date.now(), img: c.toDataURL('image/png') }));
+          } catch (e) {
+            console.warn('cacheView 失败：' + e.message);
+          }
+        }
+
+        applyView(Q.get('view') || window.__VIEW_NAME || window.__VIEW || 'persp');
+        Object.defineProperty(window, '__VIEW', {
+          configurable: true,
+          get: () => VIEW,
+          set: (v) => {
+            applyView(v);
+            try { sessionStorage.setItem('sheet_living_view_name', JSON.stringify({ v: VIEW, t: Date.now() })); } catch (e) {}
+            cacheView();
+          },
+        });
+        const cached = document.getElementById('cached');
+        if (cached) cached.remove();
+        window.__READY = true;
+      }
+
+      // 等文档提交、出过一帧后再做重活（见文件头注释）；有缓存图时再多等一会儿，
+      // 让"切换视图后立刻截图"的时机落在缓存图上。
+      const cached = document.getElementById('cached');
+      const start = () => setTimeout(main, cached ? 900 : 0);
+      if (cached) {
+        if (cached.complete) start();
+        else { cached.addEventListener('load', start); cached.addEventListener('error', start); }
+        setTimeout(start, 1500);
+      } else {
+        requestAnimationFrame(start);
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,313 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>装饰 + 灯具 自检</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html,body{margin:0;height:100%;background:#dfe7ef;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif}
+      canvas{display:block;width:100vw;height:100vh}
+      #labels{position:absolute;inset:0;pointer-events:none}
+      .lbl{position:absolute;transform:translate(-50%,0);white-space:nowrap;font-size:12px;line-height:16px;color:#33404d;background:rgba(255,255,255,.74);padding:1px 7px;border-radius:9px}
+      .lbl b{font-weight:600}
+      .lbl i{font-style:normal;color:#7a8794;font-size:11px}
+      #hud{position:absolute;left:14px;top:10px;font-size:14px;color:#33404d;font-weight:600}
+      #hud span{font-weight:400;color:#6b7885;margin-left:8px}
+    </style>
+  </head>
+  <body>
+    <div id="hud"></div>
+    <div id="labels"></div>
+    <script type="importmap">
+      { "imports": { "three": "/node_modules/three/build/three.module.js", "three/examples/jsm/": "/node_modules/three/examples/jsm/" } }
+    </script>
+    <script type="module">
+      // 自检页：把 ITEMS 全部摆在一块浅色哑光地面上，逐件量包围盒 / 三角形 / 材质数。
+      //   window.__VIEW = 'top'            正上方俯视（检查占地是否越界）
+      //   window.__VIEW = 'iso'（默认）     娃娃屋视角
+      //   window.__VIEW = '<id>' | '<组名>'  近景（rugs / plants / small / wall / lamps / tall）
+      //   window.__VIEW = 'colors'         全部配色方案一览
+      import * as THREE from './js/lib/three.js';
+      import { RoomEnvironment } from './js/lib/three.js';
+      import { box } from './js/lib/geo.js';
+      import { M } from './js/lib/materials.js';
+      import { ITEMS } from './js/furniture_decor.js';
+
+      const VIEW = window.__VIEW || sessionStorage.getItem('__VIEW') || 'iso';
+      sessionStorage.removeItem('__VIEW');
+      let view = VIEW;
+
+      const r = new THREE.WebGLRenderer({ antialias: true });
+      r.setPixelRatio(window.devicePixelRatio || 1);
+      r.setSize(innerWidth, innerHeight);
+      r.shadowMap.enabled = true;
+      r.shadowMap.type = THREE.PCFSoftShadowMap;
+      r.toneMapping = THREE.ACESFilmicToneMapping;
+      document.body.appendChild(r.domElement);
+
+      const s = new THREE.Scene();
+      s.background = new THREE.Color('#dfe7ef');
+      // 金属 / 镜面 / 玻璃需要环境贴图才好看（_probe.html 里没有，这里补上）
+      const pmrem = new THREE.PMREMGenerator(r);
+      s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      s.environmentIntensity = 0.42;
+      s.add(new THREE.HemisphereLight('#ffffff', '#8a7f6a', 1.0));
+      const sun = new THREE.DirectionalLight('#fff2dc', 2.6);
+      sun.position.set(4, 8, 3).multiplyScalar(1.6).add(new THREE.Vector3(-0.1, 0, -1.4));
+      sun.target.position.set(-0.1, 0, -1.4);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      const sc = sun.shadow.camera;
+      sc.left = -9; sc.right = 9; sc.top = 9; sc.bottom = -9; sc.near = 1; sc.far = 50;
+      sc.updateProjectionMatrix();
+      sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
+      s.add(sun, sun.target);
+
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), M.matte('#ebe8e2'));
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      s.add(floor);
+
+      const root = new THREE.Group();
+      s.add(root);
+      const labelBox = document.getElementById('labels');
+      const hud = document.getElementById('hud');
+      let labels = [];
+      let report = [];
+
+      const LAYOUT = [
+        ['wall-art', -4.6, -4.2], ['wall-art-2', -3.3, -4.2], ['wall-clock', -2.45, -4.2], ['wall-lamp', -1.65, -4.2], ['led-strip', 0.1, -4.2],
+        ['plant-large', -4.8, -2.6], ['floor-mirror', -3.7, -2.6], ['floor-lamp', -2.7, -2.6], ['pendant-lamp', 0.2, -2.6], ['ceiling-light', 1.1, -2.6],
+        ['plant-small', -4.8, -1.0], ['vase', -4.2, -1.0], ['books', -3.6, -1.0], ['storage-basket', -2.7, -1.0], ['table-lamp', -1.8, -1.0],
+        ['rug-rect', 2.5, -0.9], ['rug-round', 4.6, -2.6], ['rug-small', 4.6, 0.4],
+      ];
+      const GROUPS = {
+        rugs: ['rug-rect', 'rug-round', 'rug-small'],
+        plants: ['plant-large', 'plant-small'],
+        small: ['plant-small', 'vase', 'books', 'storage-basket', 'table-lamp'],
+        wall: ['wall-art', 'wall-art-2', 'wall-clock', 'wall-lamp', 'led-strip'],
+        lamps: ['floor-lamp', 'table-lamp', 'pendant-lamp', 'ceiling-light', 'wall-lamp', 'led-strip'],
+        tall: ['plant-large', 'floor-mirror', 'floor-lamp'],
+      };
+      const byId = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+
+      function addLabel(text, pos, sub = '') {
+        const el = document.createElement('div');
+        el.className = 'lbl';
+        el.innerHTML = `<b>${text}</b>${sub ? ` <i>${sub}</i>` : ''}`;
+        labelBox.appendChild(el);
+        labels.push({ el, pos: pos.clone() });
+      }
+
+      /** 量一个物件：三角形数、材质数、包围盒、是否越界 */
+      function measure(item, g) {
+        g.updateMatrixWorld(true);
+        const bb = new THREE.Box3().setFromObject(g, true);
+        let tris = 0;
+        for (const m of g.children) tris += m.geometry.attributes.position.count / 3;
+        const mats = g.children.length;
+        const e = 0.004;
+        const issues = [];
+        if (bb.min.x < -item.w / 2 - e) issues.push(`左越界 ${(-item.w / 2 - bb.min.x).toFixed(3)}`);
+        if (bb.max.x > item.w / 2 + e) issues.push(`右越界 ${(bb.max.x - item.w / 2).toFixed(3)}`);
+        if (bb.min.z < -item.d / 2 - e) issues.push(`后越界 ${(-item.d / 2 - bb.min.z).toFixed(3)}`);
+        if (bb.max.z > item.d / 2 + e) issues.push(`前越界 ${(bb.max.z - item.d / 2).toFixed(3)}`);
+        if (bb.min.y < -e) issues.push(`底越界 ${(-bb.min.y).toFixed(3)}`);
+        if (Math.abs(bb.max.y - item.h) > 0.02) issues.push(`顶面 ${bb.max.y.toFixed(3)} ≠ h ${item.h}`);
+        if (mats > 8) issues.push(`材质 ${mats} > 8`);
+        if (tris > 8000) issues.push(`三角形 ${tris} > 8000`);
+        const row = {
+          id: item.id, name: item.name, w: item.w, d: item.d, h: item.h, mount: item.mount || 0,
+          mats, tris, bbox: [bb.min.x, bb.min.y, bb.min.z, bb.max.x, bb.max.y, bb.max.z].map((v) => +v.toFixed(3)), issues,
+        };
+        if (issues.length) console.warn('[越界/超标]', item.id, issues.join('；'));
+        return row;
+      }
+
+      function footprint(item, x, z) {
+        const w = item.w / 2, d = item.d / 2;
+        const pts = [[-w, -d], [w, -d], [w, d], [-w, d]].map((p) => new THREE.Vector3(x + p[0], 0.004, z + p[1]));
+        const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#d0483a', transparent: true, opacity: 0.55 }));
+        root.add(line);
+      }
+
+      function buildMain() {
+        root.clear();
+        labelBox.innerHTML = '';
+        labels = [];
+        report = [];
+        const wallMat = M.matte('#f2eee7');
+        const wall = new THREE.Mesh(box(7.0, 2.8, 0.1), wallMat);
+        wall.position.set(-2.1, 1.4, -4.27);
+        wall.receiveShadow = true;
+        root.add(wall);
+        const ceil = new THREE.Mesh(box(1.7, 0.03, 0.6), wallMat);
+        ceil.position.set(0.65, 2.815, -2.6);
+        ceil.receiveShadow = true;
+        ceil.name = 'ceiling-ref';
+        root.add(ceil);
+        const plinth = new THREE.Mesh(box(3.9, 0.45, 0.6), M.matte('#e4ddd1'));
+        plinth.position.set(-3.3, 0.225, -1.0);
+        plinth.castShadow = plinth.receiveShadow = true;
+        root.add(plinth);
+        for (let i = 0; i < LAYOUT.length; i++) {
+          const [id, x, z] = LAYOUT[i];
+          const item = byId[id];
+          if (!item) { console.warn('缺少物件', id); continue; }
+          const g = item.build({ color: item.colors?.[0] });
+          const row = measure(item, g);
+          report.push(row);
+          const baseY = (item.mount || 0) + (item.onTop ? 0.45 : 0);
+          g.position.set(x, baseY, z);
+          root.add(g);
+          footprint(item, x, z);
+          const off = item.d < 0.2 ? 0.3 : i % 2 ? 0.34 : 0.12; // 标签错开，免得互相压住
+          addLabel(`${item.name} ${item.w}×${item.d}×${item.h}`, new THREE.Vector3(x, baseY, z + item.d / 2 + off), `△${row.tris} · ${row.mats}色`);
+        }
+      }
+
+      function buildColors() {
+        root.clear();
+        labelBox.innerHTML = '';
+        labels = [];
+        report = [];
+        const cell = 1.75;
+        const cols = 8;
+        let k = 0;
+        for (const item of ITEMS) {
+          for (const color of item.colors || ['#888888']) {
+            const g = item.build({ color });
+            const sc2 = Math.min(1, 1.25 / Math.max(item.w, item.d, item.h));
+            g.scale.setScalar(sc2);
+            const cx = (k % cols) * cell;
+            const cz = Math.floor(k / cols) * cell;
+            g.position.set(cx, 0, cz); // 配色一览里不按 mount 悬空，统一落地摆
+            root.add(g);
+            footprint({ w: item.w * sc2, d: item.d * sc2 }, cx, cz);
+            addLabel(`${item.name}`, new THREE.Vector3(cx, 0, cz + (item.d * sc2) / 2 + 0.12), color);
+            k++;
+          }
+        }
+      }
+
+      /* ── 相机 ── */
+      const _v = new THREE.Vector3();
+      function inView(cam, bb) {
+        for (let i = 0; i < 8; i++) {
+          _v.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).project(cam);
+          if (Math.abs(_v.x) > 0.94 || Math.abs(_v.y) > 0.9) return false;
+        }
+        return true;
+      }
+      function fitPersp(bb, elevDeg, azimDeg) {
+        const cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 200);
+        const target = bb.getCenter(new THREE.Vector3());
+        const el = (elevDeg * Math.PI) / 180, az = (azimDeg * Math.PI) / 180;
+        const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+        let lo = 0.3, hi = 120;
+        for (let i = 0; i < 32; i++) {
+          const mid = (lo + hi) / 2;
+          cam.position.copy(target).addScaledVector(dir, mid);
+          cam.lookAt(target);
+          cam.updateMatrixWorld(true);
+          cam.updateProjectionMatrix();
+          if (inView(cam, bb)) hi = mid; else lo = mid;
+        }
+        cam.position.copy(target).addScaledVector(dir, hi);
+        cam.lookAt(target);
+        cam.updateMatrixWorld(true);
+        return cam;
+      }
+      function fitTop(bb) {
+        const c = bb.getCenter(new THREE.Vector3());
+        const hw0 = (bb.max.x - bb.min.x) / 2 + 0.35;
+        const hh0 = (bb.max.z - bb.min.z) / 2 + 0.45;
+        const asp = innerWidth / innerHeight;
+        const hh = Math.max(hh0, hw0 / asp);
+        const hw = hh * asp;
+        const cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, 0.1, 100);
+        cam.position.set(c.x, 40, c.z);
+        cam.up.set(0, 0, -1);
+        cam.lookAt(c.x, 0, c.z);
+        cam.updateMatrixWorld(true);
+        return cam;
+      }
+
+      let camera = null;
+      function render() {
+        const v = view;
+        root.updateMatrixWorld(true);
+        const ref = root.getObjectByName('ceiling-ref');
+        if (ref) ref.visible = v !== 'top'; // 俯视检查占地时把天花板参照板拿掉，免得挡住吊灯 / 吸顶灯
+        const all = new THREE.Box3().setFromObject(root);
+        if (v === 'colors') {
+          camera = fitPersp(all, 46, 0);
+        } else if (v === 'top') {
+          camera = fitTop(all);
+        } else {
+          const ids = byId[v] ? [v] : GROUPS[v];
+          let bb = all;
+          if (ids) {
+            bb = new THREE.Box3();
+            for (const [id, x, z] of LAYOUT) {
+              if (!ids.includes(id)) continue;
+              const it = byId[id];
+              const y0 = (it.mount || 0) + (it.onTop ? 0.45 : 0);
+              bb.expandByPoint(new THREE.Vector3(x - it.w / 2, y0, z - it.d / 2));
+              bb.expandByPoint(new THREE.Vector3(x + it.w / 2, y0 + it.h, z + it.d / 2));
+            }
+          }
+          camera = ids ? fitPersp(bb, 30, 24) : fitPersp(all, 44, 12);
+        }
+        r.render(s, camera);
+        for (const L of labels) {
+          _v.copy(L.pos).project(camera);
+          const x = (_v.x * 0.5 + 0.5) * innerWidth, y = (-_v.y * 0.5 + 0.5) * innerHeight;
+          L.el.style.left = `${x}px`;
+          L.el.style.top = `${y}px`;
+          L.el.style.display = _v.z > 1 || x < -40 || x > innerWidth + 40 || y < -10 || y > innerHeight - 10 ? 'none' : 'block';
+        }
+        const bad = report.filter((q) => q.issues.length).length;
+        hud.innerHTML = `装饰 + 灯具 自检<span>视图：${v} ｜ ${ITEMS.length} 件 ｜ 越界/超标：${bad} 件</span>`;
+      }
+
+      if (VIEW === 'colors') buildColors(); else buildMain();
+      render();
+      window.__REPORT = report;
+      console.log('REPORT', JSON.stringify(report));
+      // 让 "window.__VIEW='top'; location.reload()" 这种写法在刷新后依然生效
+      Object.defineProperty(window, '__VIEW', {
+        configurable: true,
+        get: () => view,
+        set: (v) => {
+          view = v;
+          sessionStorage.setItem('__VIEW', v);
+          if (v === 'colors') buildColors(); else buildMain();
+          render();
+        },
+      });
+      // shot.mjs 在 --eval 之后不再等 __READY；页面若真的 reload，截图会撞上导航直接报错。
+      // 所以把同地址的 reload 拦下来，改成"按当前视图重新构建 + 渲染"（setter 本来就会切视图）。
+      const rerender = () => {
+        if (view === 'colors') buildColors(); else buildMain();
+        render();
+        window.__READY = true;
+      };
+      try {
+        if (window.navigation) {
+          window.navigation.addEventListener('navigate', (e) => {
+            if (e.destination.url === location.href && e.canIntercept !== undefined) {
+              e.preventDefault();
+              rerender();
+            }
+          });
+        } else {
+          Object.defineProperty(Location.prototype, 'reload', { configurable: true, writable: true, value: rerender });
+        }
+      } catch (e) {
+        console.warn('reload 拦截失败', e);
+      }
+      window.__READY = true;
+    </script>
+  </body>
+</html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html,body{margin:0;height:100%;background:#123;overflow:hidden}
+      canvas{display:block;width:100vw;height:100vh}
+    </style>
+  </head>
+  <body>
+    <script type="importmap">
+      { "imports": { "three": "/node_modules/three/build/three.module.js", "three/examples/jsm/": "/node_modules/three/examples/jsm/" } }
+    </script>
+    <script type="module">
+      import * as THREE from './js/lib/three.js';
+      import { Builder, rbox, cyl } from './js/lib/geo.js';
+      import { M, floorMaterial } from './js/lib/materials.js';
+      const r = new THREE.WebGLRenderer({ antialias: true });
+      r.setPixelRatio(2);
+      r.setSize(innerWidth, innerHeight);
+      r.shadowMap.enabled = true;
+      r.shadowMap.type = THREE.PCFSoftShadowMap;
+      r.toneMapping = THREE.ACESFilmicToneMapping;
+      document.body.appendChild(r.domElement);
+      const s = new THREE.Scene();
+      s.background = new THREE.Color('#9fc4e8');
+      const cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
+      cam.position.set(4, 4, 5);
+      cam.lookAt(0, 0.4, 0);
+      s.add(new THREE.HemisphereLight('#ffffff', '#8a7f6a', 1.0));
+      const sun = new THREE.DirectionalLight('#fff2dc', 2.6);
+      sun.position.set(4, 8, 3);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -6;
+      sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
+      s.add(sun);
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), floorMaterial('oak'));
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      s.add(floor);
+      const b = new Builder();
+      b.add(rbox(1.6, 0.5, 0.8, 0.06), M.fabric('#8d9aa6')).add(cyl(0.2, 0.25, 0.5), M.brass()).add(rbox(0.5, 0.5, 0.5, 0.03), M.glass());
+      const g = b.build('probe');
+      g.position.set(0, 0.25, 0);
+      s.add(g);
+      r.render(s, cam);
+      const gl = r.getContext();
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      window.__INFO = { webgl2: r.capabilities.isWebGL2, renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'n/a', three: THREE.REVISION };
+      console.log('INFO', JSON.stringify(window.__INFO));
+      window.__READY = true;
+    </script>
+  </body>
+</html>
