@@ -175,6 +175,7 @@ export class Engine {
     this.quality = 'mid';
     this.composer = null;
     this.dirty = 6;
+    this._camKey = '';
     this.frameCbs = new Set();
     this.bounds = { x0: 0, z0: 0, x1: 10, z1: 10, w: 10, d: 10, cx: 5, cz: 5 };
     this._slow = 0;
@@ -395,6 +396,14 @@ export class Engine {
   invalidate(n = 4) {
     this.dirty = Math.max(this.dirty, n);
   }
+  /** 相机实际状态是否与上一帧不同（含 jump()/fit() 等同步赋值路径） */
+  _camChanged() {
+    const r = this.rig;
+    const key = `${r.target.x},${r.target.y},${r.target.z},${r.theta},${r.phi},${r.dist}`;
+    const changed = key !== this._camKey;
+    this._camKey = key;
+    return changed;
+  }
   onFrame(cb) {
     this.frameCbs.add(cb);
     return () => this.frameCbs.delete(cb);
@@ -436,7 +445,11 @@ export class Engine {
     }
   }
   frame(dt) {
-    if (this.rig.update(dt)) {
+    this.rig.update(dt);
+    // 重绘门控不能只看 rig.update() 的阻尼收敛标记：jump()（单指/双指平移、fit 等）
+    // 是同步拷贝，下一帧 update() 必然"已收敛"，整段拖动会一次都不重绘，
+    // 画布冻结而 DOM 标签照常每帧更新——看起来就像"只拖动了标签"。
+    if (this._camChanged()) {
       this.walls.setCamera(this.camera.position);
       this.dirty = Math.max(this.dirty, 2);
     }

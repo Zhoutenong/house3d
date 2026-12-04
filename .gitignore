@@ -17,6 +17,9 @@ android/keystore/
 tools/plan_grid.png
 tools/zoom_*.png
 
+# 运行日志采集（logcat / adb pull），临时排查用不入库
+logs/
+
 # 系统 / 编辑器
 .DS_Store
 Thumbs.db
