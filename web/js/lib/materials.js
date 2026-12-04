@@ -61,6 +61,8 @@ export const M = {
     }),
   /** 镜面 */
   mirror: () => std('mirror', { color: '#e9eff3', roughness: 0.03, metalness: 1, envMapIntensity: 1.4 }),
+  /** 卫浴镜 / 镜柜：保留一点漫反射，避免环境贴图偏暗时整块发黑 */
+  mirrorLit: () => std('mirrorLit', { color: '#eef4f6', roughness: 0.03, metalness: 0.35, envMapIntensity: 2.8 }),
   /** 自发光（灯罩、灯带、屏幕）。材质带 userData.glow=true，引擎会按昼夜调节亮度 */
   emissive: (c, intensity = 1.6) => {
     const key = `emit:${c}:${intensity}`;
@@ -76,6 +78,23 @@ export const M = {
   ceramic: (c = '#f4f3ef') => M.gloss(c),
   /** 人造石 / 金属拉丝台面 */
   stone: (c = '#e7e3db') => std(`stone:${c}`, { color: c, roughness: 0.32, metalness: 0 }),
+  /** 大板岩板 / 大理石背景墙：带程序化石纹（UV 0..1 正好一整块板，无砖缝） */
+  slab: (c = '#e9e3d6') => {
+    const key = `slab:${c}`;
+    if (!cache.has(key)) {
+      const { map, bump } = T.marble({
+        base: c,
+        cloud: ['rgba(255,252,246,A)', 'rgba(188,182,170,A)', 'rgba(142,135,124,A)'],
+        vein: ['rgba(118,110,98,A)', 'rgba(255,253,248,A)'],
+        tiles: 0,
+        seed: 83,
+      });
+      map.repeat.set(1, 1);
+      bump.repeat.set(1, 1);
+      cache.set(key, new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 0.5, roughness: 0.16, metalness: 0 }));
+    }
+    return cache.get(key);
+  },
   /** 绿植叶片 */
   leaf: (c = '#4c8f48') => std(`leaf:${c}`, { color: c, roughness: 0.75, metalness: 0 }),
   /** 水 */
@@ -114,6 +133,36 @@ export const FLOORS = {
   'tile-dark': { name: '深灰砖', swatch: '#5f6368', meters: 2.4, rough: 0.32, gen: () => T.ceramic({ color: '#6a6e73', grout: '#3f4246', tiles: 4, seed: 8 }) },
   'carpet-beige': { name: '米色地毯', swatch: '#c9bca6', meters: 1.2, rough: 1, gen: () => T.carpet({ base: '#c9bca6', seed: 9 }) },
   'carpet-grey': { name: '灰色地毯', swatch: '#9aa0a6', meters: 1.2, rough: 1, gen: () => T.carpet({ base: '#9aa0a6', seed: 10 }) },
+  // —— 实景同款：大板岩板 / 浅橡木 ——
+  'slab-sand': {
+    name: '暖米大板',
+    swatch: '#c7b094',
+    meters: 2.4,
+    rough: 0.16,
+    gen: () =>
+      T.marble({
+        base: '#c7b094',
+        cloud: ['rgba(255,248,234,A)', 'rgba(198,168,132,A)', 'rgba(148,118,90,A)'],
+        vein: ['rgba(122,92,64,A)', 'rgba(255,250,240,A)'],
+        tiles: 2,
+        seed: 51,
+      }),
+  },
+  'slab-grey': {
+    name: '暖灰大板',
+    swatch: '#cfcac0',
+    meters: 2.4,
+    rough: 0.2,
+    gen: () =>
+      T.marble({
+        base: '#cfcac0',
+        cloud: ['rgba(250,248,242,A)', 'rgba(178,174,164,A)', 'rgba(140,136,128,A)'],
+        vein: ['rgba(118,114,106,A)', 'rgba(252,250,246,A)'],
+        tiles: 2,
+        seed: 61,
+      }),
+  },
+  'oak-natural': { name: '浅橡木', swatch: '#cbb08a', meters: 2.4, rough: 0.52, gen: () => T.woodFloor({ hue: 34, sat: 24, light: 64, vary: 3, seed: 71 }) },
 };
 
 const floorCache = new Map();

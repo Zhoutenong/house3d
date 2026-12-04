@@ -2,6 +2,7 @@
 import { ITEMS as LIVING } from './furniture_living.js';
 import { ITEMS as KITCHEN } from './furniture_kitchen.js';
 import { ITEMS as DECOR } from './furniture_decor.js';
+import { ITEMS as PHOTO } from './furniture_photo.js';
 
 export const CATEGORIES = [
   { id: 'living', name: '客厅', icon: 'sofa' },
@@ -12,7 +13,7 @@ export const CATEGORIES = [
   { id: 'light', name: '灯具', icon: 'lamp' },
 ];
 
-export const CATALOG = [...LIVING, ...KITCHEN, ...DECOR];
+export const CATALOG = [...LIVING, ...KITCHEN, ...DECOR, ...PHOTO];
 const byId = new Map(CATALOG.map((d) => [d.id, d]));
 
 export function itemById(id) {

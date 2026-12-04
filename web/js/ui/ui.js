@@ -381,6 +381,14 @@ export class UI {
         app.setView({ quality: d.v });
         this._renderMenu();
         break;
+      case 'style-photo':
+        this._toggleMenu(false);
+        app.applyPhotoStyle();
+        break;
+      case 'demo-photo':
+        this._toggleMenu(false);
+        this.confirm('载入实景样板间？', '会用示例户型替换当前方案（可以撤销）。', '载入', () => app.loadPhotoDemo());
+        break;
       case 'shot':
         this._toggleMenu(false);
         app.screenshot();
@@ -653,6 +661,8 @@ export class UI {
     this.el.menu.innerHTML = `
       <div class="menu-head"><b>设置</b><button class="ibtn sm" data-act="menu-close">${ICONS.close}</button></div>
       <div class="menu-row"><span>画质</span><div class="seg sm">${seg('auto', '自动')}${seg('high', '高')}${seg('mid', '中')}${seg('low', '低')}</div></div>
+      <button class="menu-item" data-act="style-photo">${ICONS.paint}<span>套用实景风格（暖调轻奢）</span></button>
+      <button class="menu-item" data-act="demo-photo">${ICONS.walls}<span>载入实景样板间（示例）</span></button>
       <button class="menu-item" data-act="shot">${ICONS.camera}<span>截图保存</span></button>
       <button class="menu-item" data-act="export">${ICONS.download}<span>导出户型</span></button>
       <button class="menu-item" data-act="import">${ICONS.upload}<span>导入户型</span></button>

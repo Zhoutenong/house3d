@@ -14,6 +14,7 @@ const paint = (id) => {
 };
 const C_CAP = new THREE.Color('#fbf9f4');
 const C_BASE = new THREE.Color('#f8f6f1');
+const C_BASE_DARK = new THREE.Color('#2c2e32'); // 实景风格：黑钛踢脚线
 const C_REVEAL = new THREE.Color('#f3f0ea');
 
 /** 四边形写入器：自动修正绕序，保证法线朝向 nHint */
@@ -128,7 +129,7 @@ export function analyzeWalls(walls) {
   return info;
 }
 
-function buildWallGeometry(w, i, ops, H) {
+function buildWallGeometry(w, i, ops, H, baseColor = C_BASE) {
   const q = new QuadWriter();
   const P = (u, y, v) => [w.x1 + i.dir.x * u + i.nA.x * v, y, w.z1 + i.dir.z * u + i.nA.z * v];
   const N = (v) => [i.nA.x * v, 0, i.nA.z * v];
@@ -166,10 +167,10 @@ function buildWallGeometry(w, i, ops, H) {
         const bh = 0.08;
         const v0 = v;
         const v1 = v + side * bb;
-        q.quad(P(s.u0, 0, v1), P(s.u1, 0, v1), P(s.u1, bh, v1), P(s.u0, bh, v1), N(side), C_BASE);
-        q.quad(P(s.u0, bh, v0), P(s.u1, bh, v0), P(s.u1, bh, v1), P(s.u0, bh, v1), [0, 1, 0], C_BASE);
-        q.quad(P(s.u0, 0, v0), P(s.u0, 0, v1), P(s.u0, bh, v1), P(s.u0, bh, v0), [-i.dir.x, 0, -i.dir.z], C_BASE);
-        q.quad(P(s.u1, 0, v0), P(s.u1, 0, v1), P(s.u1, bh, v1), P(s.u1, bh, v0), [i.dir.x, 0, i.dir.z], C_BASE);
+        q.quad(P(s.u0, 0, v1), P(s.u1, 0, v1), P(s.u1, bh, v1), P(s.u0, bh, v1), N(side), baseColor);
+        q.quad(P(s.u0, bh, v0), P(s.u1, bh, v0), P(s.u1, bh, v1), P(s.u0, bh, v1), [0, 1, 0], baseColor);
+        q.quad(P(s.u0, 0, v0), P(s.u0, 0, v1), P(s.u0, bh, v1), P(s.u0, bh, v0), [-i.dir.x, 0, -i.dir.z], baseColor);
+        q.quad(P(s.u1, 0, v0), P(s.u1, 0, v1), P(s.u1, bh, v1), P(s.u1, bh, v0), [i.dir.x, 0, i.dir.z], baseColor);
       }
     }
   }
@@ -507,7 +508,8 @@ export class WallSystem {
 
   _rebuildMesh(e) {
     e.mesh.geometry.dispose();
-    e.mesh.geometry = buildWallGeometry(e.wall, e.info, e.ops, e.curH);
+    const dark = this.plan && this.plan.meta && this.plan.meta.skirting === 'dark';
+    e.mesh.geometry = buildWallGeometry(e.wall, e.info, e.ops, e.curH, dark ? C_BASE_DARK : C_BASE);
     e.mesh.visible = e.curH > 0.05;
     for (const g of e.opsGroup.children) g.visible = e.curH > g.userData.sill + 0.25;
   }

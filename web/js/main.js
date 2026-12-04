@@ -6,6 +6,8 @@ import { Editor } from './editor/editor.js';
 import { UI } from './ui/ui.js';
 import * as Log from './lib/logger.js';
 import { APP_VERSION } from './lib/version.js';
+import { applyPhotoStyle } from './style.js';
+import { photoDemoPlan } from './demo.js';
 
 function download(url, name) {
   const a = document.createElement('a');
@@ -291,6 +293,27 @@ class App {
     this.editor.reset();
     this._fit(false);
     this.ui.toast('已恢复默认户型', 'ok');
+  }
+  /** 参照实景照片：一键把地板 / 墙漆换成暖调轻奢样板间配色（可撤销） */
+  applyPhotoStyle() {
+    const ok = this.store.commit((p) => applyPhotoStyle(p), 'style');
+    if (!ok) return;
+    this.state.selection = null;
+    this.editor.reset();
+    this.ui.toast('已套用实景风格', 'ok');
+    this.haptic('tap');
+    Log.event('style', 'photo-warm');
+  }
+  /** 载入实景样板间（替换当前户型，可撤销） */
+  loadPhotoDemo() {
+    if (!this.store.replace(photoDemoPlan(), 'demo')) return;
+    this.state.selection = null;
+    this.editor.reset();
+    this.engine.setWallMode('cut');
+    this._fit(false);
+    this.ui.toast('已载入实景样板间', 'ok');
+    this.haptic('tap');
+    Log.event('demo', 'photo-warm');
   }
 }
 
